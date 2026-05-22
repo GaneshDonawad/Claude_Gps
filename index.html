@@ -1,0 +1,1410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>JARVIS Navigation</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+:root{
+  --blue:#00BFFF;
+  --cyan:#00FFFF;
+  --green:#00FF7F;
+  --orange:#FF4500;
+  --red:#FF0000;
+  --bg:#000000;
+  --card:#0a0a0a;
+  --border:#00BFFF33;
+  --glow:0 0 10px #00BFFF,0 0 20px #00BFFF33;
+  --glow-strong:0 0 15px #00BFFF,0 0 30px #00BFFF,0 0 45px #00BFFF33;
+}
+html,body{
+  height:100%;width:100%;
+  background:var(--bg);
+  color:#fff;
+  font-family:'Rajdhani',sans-serif;
+  overflow:hidden;
+  position:fixed;
+  top:0;left:0;
+  /* Prevent iOS bounce */
+  overscroll-behavior:none;
+  /* Prevent text size adjustment on rotation */
+  -webkit-text-size-adjust:100%;
+}
+/* Prevent input zoom on iOS/Android */
+input,select,textarea{
+  font-size:16px !important;
+}
+
+/* ── SCAN LINES ── */
+body::before{
+  content:'';
+  position:fixed;inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,191,255,0.015) 2px,rgba(0,191,255,0.015) 4px);
+  pointer-events:none;z-index:9999;
+}
+body::after{
+  content:'';
+  position:fixed;inset:0;
+  background:linear-gradient(180deg,transparent 0%,rgba(0,191,255,0.03) 50%,transparent 100%);
+  animation:scan 4s linear infinite;
+  pointer-events:none;z-index:9998;
+}
+@keyframes scan{0%{transform:translateY(-100%);}100%{transform:translateY(100vh);}}
+
+/* ── APP SHELL ── */
+#app{
+  display:flex;flex-direction:column;
+  height:100vh;width:100vw;
+  overflow:hidden;
+}
+#content{
+  flex:1;overflow:hidden;
+  position:relative;
+}
+.tab-panel{
+  position:absolute;inset:0;
+  overflow-y:auto;
+  display:none;
+  padding:12px 12px 8px;
+}
+.tab-panel.active{display:block;}
+.tab-panel::-webkit-scrollbar{width:2px;}
+.tab-panel::-webkit-scrollbar-thumb{background:var(--blue);border-radius:2px;}
+
+/* ── BOTTOM NAV ── */
+#bottom-nav{
+  height:60px;
+  background:#050505;
+  border-top:1px solid var(--border);
+  display:flex;
+  flex-shrink:0;
+}
+.nav-btn{
+  flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  gap:2px;background:none;border:none;
+  color:#444;cursor:pointer;
+  font-family:'Orbitron',sans-serif;
+  font-size:9px;letter-spacing:1px;
+  transition:all 0.3s;
+}
+.nav-btn i{font-size:18px;}
+.nav-btn.active{
+  color:var(--blue);
+  text-shadow:var(--glow);
+}
+.nav-btn.active i{filter:drop-shadow(0 0 6px var(--blue));}
+
+/* ── CARDS ── */
+.card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:8px;
+  padding:14px;
+  margin-bottom:12px;
+  box-shadow:inset 0 0 20px rgba(0,191,255,0.03);
+}
+.card-title{
+  font-family:'Orbitron',sans-serif;
+  font-size:11px;letter-spacing:2px;
+  color:var(--blue);
+  text-shadow:var(--glow);
+  margin-bottom:12px;
+  display:flex;align-items:center;gap:8px;
+}
+
+/* ── BUTTONS ── */
+.btn{
+  font-family:'Orbitron',sans-serif;
+  font-size:11px;letter-spacing:1px;
+  border:1px solid var(--blue);
+  background:transparent;
+  color:var(--blue);
+  padding:10px 16px;
+  border-radius:4px;
+  cursor:pointer;
+  transition:all 0.3s;
+  text-shadow:var(--glow);
+  box-shadow:var(--glow);
+  width:100%;
+}
+.btn:hover,.btn:active{
+  background:rgba(0,191,255,0.1);
+  box-shadow:var(--glow-strong);
+}
+.btn-red{border-color:var(--red);color:var(--red);text-shadow:0 0 10px var(--red);box-shadow:0 0 10px var(--red)33;}
+.btn-green{border-color:var(--green);color:var(--green);text-shadow:0 0 10px var(--green);box-shadow:0 0 10px var(--green)33;}
+.btn:disabled{opacity:0.3;cursor:not-allowed;pointer-events:none;}
+
+/* ── STATUS DOT ── */
+.dot{
+  width:8px;height:8px;border-radius:50%;
+  display:inline-block;flex-shrink:0;
+}
+.dot-green{background:var(--green);box-shadow:0 0 6px var(--green);}
+.dot-red{background:var(--red);box-shadow:0 0 6px var(--red);}
+.dot-blue{background:var(--blue);box-shadow:0 0 6px var(--blue);}
+.dot-orange{background:var(--orange);box-shadow:0 0 6px var(--orange);}
+.dot-pulse{animation:pulse-dot 1.2s ease-in-out infinite;}
+@keyframes pulse-dot{0%,100%{opacity:1;}50%{opacity:0.3;}}
+
+/* ════════════════════════════════════
+   TAB 1 — HOME
+════════════════════════════════════ */
+#tab-home{padding-top:8px;}
+
+.jarvis-logo{
+  text-align:center;padding:20px 0 16px;
+}
+.jarvis-logo h1{
+  font-family:'Orbitron',sans-serif;
+  font-size:36px;font-weight:900;
+  color:var(--blue);
+  text-shadow:var(--glow-strong);
+  letter-spacing:8px;
+  animation:logo-pulse 2s ease-in-out infinite;
+}
+@keyframes logo-pulse{
+  0%,100%{text-shadow:0 0 10px var(--blue),0 0 20px var(--blue),0 0 40px var(--blue)33;}
+  50%{text-shadow:0 0 20px var(--blue),0 0 40px var(--blue),0 0 80px var(--blue)55;}
+}
+.jarvis-logo p{
+  font-family:'Rajdhani',sans-serif;
+  font-size:12px;letter-spacing:4px;
+  color:#555;margin-top:4px;
+}
+
+/* Connection circle */
+.conn-circle-wrap{
+  display:flex;align-items:center;justify-content:center;
+  padding:10px 0 16px;
+}
+.conn-circle{
+  width:110px;height:110px;border-radius:50%;
+  border:2px solid var(--blue);
+  display:flex;align-items:center;justify-content:center;
+  position:relative;
+  animation:ring-pulse 2s ease-in-out infinite;
+}
+@keyframes ring-pulse{
+  0%,100%{box-shadow:0 0 10px var(--red),0 0 20px var(--red)33,inset 0 0 10px var(--red)11;}
+  50%{box-shadow:0 0 20px var(--red),0 0 40px var(--red)55,inset 0 0 20px var(--red)22;}
+}
+.conn-circle.connected{
+  border-color:var(--green);
+  animation:ring-connected 2s ease-in-out infinite;
+}
+@keyframes ring-connected{
+  0%,100%{box-shadow:0 0 10px var(--green),0 0 20px var(--green)33;}
+  50%{box-shadow:0 0 25px var(--green),0 0 50px var(--green)55;}
+}
+.conn-circle.connecting{
+  border-color:var(--orange);
+  animation:ring-connecting 0.8s ease-in-out infinite;
+}
+.conn-j{
+  font-family:'Orbitron',sans-serif;
+  font-size:42px;font-weight:900;
+  color:var(--red);
+  text-shadow:0 0 15px var(--red);
+  transition:all 0.5s;
+}
+.conn-j.connected{color:var(--green);text-shadow:0 0 15px var(--green);}
+.conn-j.connecting{color:var(--orange);text-shadow:0 0 15px var(--orange);}
+
+/* Rotating ring */
+.conn-circle::before{
+  content:'';position:absolute;inset:-6px;
+  border-radius:50%;
+  border:1px solid transparent;
+  border-top-color:var(--blue);
+  animation:spin 2s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+#conn-status-text{
+  text-align:center;
+  font-family:'Orbitron',sans-serif;
+  font-size:12px;letter-spacing:2px;
+  color:var(--red);
+  margin-bottom:4px;
+}
+#conn-status-text.connected{color:var(--green);text-shadow:0 0 8px var(--green);}
+#conn-device-name{
+  text-align:center;font-size:11px;color:#444;
+  letter-spacing:1px;margin-bottom:14px;
+}
+
+/* Quick status row */
+.status-row{
+  display:flex;justify-content:space-around;
+  padding:10px 0 4px;
+}
+.status-item{
+  display:flex;flex-direction:column;
+  align-items:center;gap:5px;
+  font-size:10px;color:#555;
+  letter-spacing:0.5px;
+}
+
+/* Notifications */
+#notif-bell{
+  position:absolute;top:14px;right:14px;
+  background:none;border:none;color:#444;
+  font-size:20px;cursor:pointer;z-index:10;
+}
+#notif-badge{
+  position:absolute;top:-4px;right:-4px;
+  background:var(--red);color:#fff;
+  font-size:8px;border-radius:50%;
+  width:16px;height:16px;
+  display:none;align-items:center;justify-content:center;
+}
+
+/* ════════════════════════════════════
+   TAB 2 — NAVIGATION
+════════════════════════════════════ */
+#tab-nav{padding:0;}
+
+#nav-search-bar{
+  padding:10px 12px 8px;
+  background:#050505;
+  border-bottom:1px solid var(--border);
+  position:relative;z-index:500;
+}
+#dest-input{
+  width:100%;
+  background:#0a0a0a;
+  border:1px solid var(--border);
+  border-radius:4px;
+  color:#fff;
+  font-family:'Rajdhani',sans-serif;
+  font-size:15px;
+  padding:9px 12px;
+  outline:none;
+  transition:border-color 0.3s;
+}
+#dest-input:focus{border-color:var(--blue);box-shadow:var(--glow);}
+#dest-input::placeholder{color:#333;}
+
+#autocomplete-list{
+  position:absolute;left:12px;right:12px;
+  background:#0d0d0d;
+  border:1px solid var(--border);
+  border-top:none;border-radius:0 0 6px 6px;
+  z-index:600;max-height:220px;overflow-y:auto;
+  display:none;
+  -webkit-overflow-scrolling:touch;
+}
+.ac-item{
+  padding:12px 14px;font-size:14px;
+  border-bottom:1px solid #111;
+  cursor:pointer;color:#ccc;
+  min-height:48px;
+  display:flex;flex-direction:column;justify-content:center;
+}
+.ac-item:active{background:rgba(0,191,255,0.15);}
+.ac-item strong{color:#fff;font-size:14px;}
+.ac-item small{display:block;font-size:11px;color:#555;margin-top:2px;}
+
+#gps-info-bar{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:6px 12px;
+  background:#050505;
+  border-bottom:1px solid var(--border);
+  font-family:'Orbitron',sans-serif;
+  font-size:10px;color:#444;
+  letter-spacing:1px;
+}
+#speed-display{color:var(--blue);}
+#accuracy-display{color:#555;}
+
+#map{
+  width:100%;
+  height:calc(100vh - 60px - 44px - 36px - 148px);
+  min-height:180px;
+  z-index:1;
+}
+/* Fix Leaflet on mobile */
+.leaflet-container{
+  background:#111;
+  -webkit-tap-highlight-color:transparent;
+}
+
+#nav-panel{
+  height:140px;
+  background:#050505;
+  border-top:1px solid var(--border);
+  display:flex;flex-direction:column;
+  padding:8px 14px;
+  position:relative;
+}
+#nav-arrow{
+  font-size:42px;
+  text-align:center;
+  color:var(--cyan);
+  text-shadow:0 0 15px var(--cyan);
+  line-height:1;
+  transition:all 0.4s;
+  position:absolute;left:14px;top:8px;
+}
+#nav-distance{
+  font-family:'Orbitron',sans-serif;
+  font-size:24px;font-weight:700;
+  color:var(--green);
+  text-shadow:0 0 10px var(--green);
+  position:absolute;left:64px;top:8px;
+  transition:color 0.4s;
+}
+#nav-instruction{
+  font-family:'Rajdhani',sans-serif;
+  font-size:14px;font-weight:600;
+  color:#aaa;
+  position:absolute;left:64px;top:42px;
+  right:14px;
+}
+#nav-eta{
+  position:absolute;bottom:30px;left:14px;right:14px;
+  display:flex;justify-content:space-between;
+  font-size:11px;color:#444;font-family:'Orbitron',sans-serif;
+  letter-spacing:1px;
+}
+#nav-start-btn{
+  position:absolute;bottom:8px;left:14px;right:14px;
+  height:28px;font-size:10px;letter-spacing:2px;
+}
+
+/* ════════════════════════════════════
+   TAB 3 — CONTROLS
+════════════════════════════════════ */
+.ctrl-row{
+  display:flex;gap:8px;margin-bottom:10px;
+}
+.ctrl-row .btn{flex:1;padding:8px 4px;font-size:10px;}
+
+input[type=range]{
+  width:100%;accent-color:var(--blue);
+  background:transparent;cursor:pointer;
+  margin:6px 0;
+}
+.slider-label{
+  display:flex;justify-content:space-between;
+  font-size:11px;color:#555;margin-bottom:4px;
+}
+.screen-btns{display:flex;gap:6px;flex-wrap:wrap;}
+.screen-btn{
+  flex:1;min-width:40px;
+  font-family:'Orbitron',sans-serif;
+  font-size:10px;padding:8px 4px;
+  background:transparent;
+  border:1px solid var(--border);
+  color:#444;border-radius:4px;
+  cursor:pointer;transition:all 0.3s;
+}
+.screen-btn.active,.screen-btn:active{
+  border-color:var(--blue);color:var(--blue);
+  box-shadow:var(--glow);
+}
+.pattern-select{
+  width:100%;background:#0a0a0a;
+  border:1px solid var(--border);
+  color:#fff;padding:8px;
+  border-radius:4px;font-family:'Rajdhani',sans-serif;
+  font-size:14px;margin-bottom:8px;outline:none;
+}
+.custom-input{
+  width:100%;background:#0a0a0a;
+  border:1px solid var(--border);
+  color:#fff;padding:8px 12px;
+  border-radius:4px;font-family:'Rajdhani',sans-serif;
+  font-size:14px;outline:none;margin-bottom:8px;
+}
+.custom-input:focus{border-color:var(--blue);}
+
+/* ════════════════════════════════════
+   TAB 4 — SETTINGS
+════════════════════════════════════ */
+.status-list-item{
+  display:flex;align-items:center;gap:10px;
+  padding:8px 0;border-bottom:1px solid #111;
+  font-size:13px;color:#888;
+}
+.status-list-item:last-child{border:none;}
+.status-list-item span{margin-left:auto;font-size:11px;color:#444;}
+
+.toggle-row{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:8px 0;border-bottom:1px solid #111;
+  font-size:13px;color:#888;
+}
+.toggle{
+  width:40px;height:22px;border-radius:11px;
+  background:#222;border:1px solid var(--border);
+  position:relative;cursor:pointer;transition:background 0.3s;
+  flex-shrink:0;
+}
+.toggle.on{background:var(--blue);}
+.toggle::after{
+  content:'';position:absolute;
+  width:18px;height:18px;border-radius:50%;
+  background:#fff;top:1px;left:1px;
+  transition:left 0.3s;
+}
+.toggle.on::after{left:19px;}
+
+.coords-display{
+  font-family:'Orbitron',sans-serif;
+  font-size:10px;color:var(--blue);
+  letter-spacing:1px;margin:8px 0;
+  padding:8px;background:#050505;
+  border-radius:4px;border:1px solid var(--border);
+}
+
+/* ════════════════════════════════════
+   NOTIFICATIONS
+════════════════════════════════════ */
+#notif-container{
+  position:fixed;top:10px;left:5%;right:5%;
+  z-index:99999;
+  display:flex;flex-direction:column;gap:6px;
+  pointer-events:none;
+}
+.notif{
+  background:#0d0d0d;
+  border-radius:6px;
+  padding:10px 12px;
+  display:flex;align-items:flex-start;gap:10px;
+  pointer-events:all;
+  transform:translateY(-120%);
+  animation:notif-in 0.4s forwards;
+  box-shadow:0 4px 20px rgba(0,0,0,0.8);
+}
+.notif.notif-out{animation:notif-out 0.4s forwards;}
+@keyframes notif-in{to{transform:translateY(0);}}
+@keyframes notif-out{to{transform:translateY(-120%);opacity:0;}}
+.notif-warn{border:1px solid var(--orange);border-left:3px solid var(--orange);}
+.notif-err{border:1px solid var(--red);border-left:3px solid var(--red);}
+.notif-ok{border:1px solid var(--green);border-left:3px solid var(--green);}
+.notif-info{border:1px solid var(--blue);border-left:3px solid var(--blue);}
+.notif-icon{font-size:16px;margin-top:1px;flex-shrink:0;}
+.notif-warn .notif-icon{color:var(--orange);}
+.notif-err .notif-icon{color:var(--red);}
+.notif-ok .notif-icon{color:var(--green);}
+.notif-info .notif-icon{color:var(--blue);}
+.notif-body{flex:1;}
+.notif-title{
+  font-family:'Orbitron',sans-serif;
+  font-size:10px;letter-spacing:1px;margin-bottom:2px;
+}
+.notif-msg{font-size:12px;color:#888;}
+.notif-close{
+  background:none;border:none;color:#444;
+  font-size:14px;cursor:pointer;padding:0;
+  flex-shrink:0;margin-top:-2px;
+}
+.notif-action{
+  font-family:'Orbitron',sans-serif;
+  font-size:9px;letter-spacing:1px;
+  background:none;border:1px solid currentColor;
+  padding:3px 8px;border-radius:3px;
+  cursor:pointer;margin-top:6px;display:inline-block;
+}
+.notif-warn .notif-action{color:var(--orange);}
+.notif-err .notif-action{color:var(--red);}
+
+/* Leaflet overrides */
+.leaflet-control-attribution{display:none;}
+.leaflet-tile-pane{filter:brightness(0.85);}
+</style>
+</head>
+<body>
+
+<div id="notif-container"></div>
+
+<div id="app">
+  <div id="content">
+
+    <!-- ══════ TAB 1 — HOME ══════ -->
+    <div id="tab-home" class="tab-panel active">
+      <button id="notif-bell" onclick="toggleNotifPanel()">
+        <i class="fa fa-bell"></i>
+        <span id="notif-badge"></span>
+      </button>
+
+      <div class="jarvis-logo">
+        <h1>JARVIS</h1>
+        <p>DESK BUDDY INTERFACE &nbsp;·&nbsp; v1.0</p>
+      </div>
+
+      <div class="card">
+        <div class="conn-circle-wrap">
+          <div class="conn-circle" id="conn-circle">
+            <span class="conn-j" id="conn-j">J</span>
+          </div>
+        </div>
+        <div id="conn-status-text">DISCONNECTED</div>
+        <div id="conn-device-name">Searching for JARVIS...</div>
+        <button class="btn" id="connect-btn" onclick="toggleBLE()">
+          <i class="fa fa-bluetooth"></i>&nbsp; INITIALIZE CONNECTION
+        </button>
+      </div>
+
+      <div class="card">
+        <div class="status-row">
+          <div class="status-item">
+            <div class="dot dot-red dot-pulse" id="ble-dot"></div>
+            <span>BLE</span>
+          </div>
+          <div class="status-item">
+            <div class="dot dot-red" id="gps-dot"></div>
+            <span>GPS</span>
+          </div>
+          <div class="status-item">
+            <div class="dot dot-red" id="df-dot"></div>
+            <span>AUDIO</span>
+          </div>
+          <div class="status-item">
+            <div class="dot dot-red" id="oled-dot"></div>
+            <span>OLED</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════ TAB 2 — NAV ══════ -->
+    <div id="tab-nav" class="tab-panel">
+      <div id="nav-search-bar">
+        <input id="dest-input" type="text" placeholder="Enter destination..." autocomplete="off" oninput="onDestInput(this.value)" />
+        <div id="autocomplete-list"></div>
+      </div>
+      <div id="gps-info-bar">
+        <span id="speed-display"><i class="fa fa-gauge-high"></i> -- km/h</span>
+        <span id="accuracy-display"><i class="fa fa-crosshairs"></i> -- m</span>
+        <span><i class="fa fa-satellite-dish" id="sat-icon" style="color:#333"></i></span>
+      </div>
+      <div id="map"></div>
+      <div id="nav-panel">
+        <div id="nav-arrow">↑</div>
+        <div id="nav-distance">--</div>
+        <div id="nav-instruction">Set a destination to begin</div>
+        <div id="nav-eta">
+          <span id="total-dist">Total: --</span>
+          <span id="eta-display">ETA: --</span>
+        </div>
+        <button class="btn" id="nav-start-btn" onclick="startNavigation()" disabled>
+          <i class="fa fa-route"></i>&nbsp; START NAVIGATION
+        </button>
+      </div>
+    </div>
+
+    <!-- ══════ TAB 3 — CONTROLS ══════ -->
+    <div id="tab-controls" class="tab-panel">
+      <!-- DFPlayer -->
+      <div class="card">
+        <div class="card-title"><i class="fa fa-music"></i> AUDIO SYSTEM</div>
+        <div id="track-display" style="text-align:center;font-family:'Orbitron',sans-serif;font-size:11px;color:#555;margin-bottom:10px;letter-spacing:1px;">TRACK -- / 5</div>
+        <div class="ctrl-row">
+          <button class="btn" onclick="sendBLE('PV')" title="Previous"><i class="fa fa-backward-step"></i></button>
+          <button class="btn btn-green" id="play-btn" onclick="togglePlay()"><i class="fa fa-play"></i></button>
+          <button class="btn btn-red" onclick="sendBLE('T')"><i class="fa fa-stop"></i></button>
+          <button class="btn" onclick="sendBLE('NX')" title="Next"><i class="fa fa-forward-step"></i></button>
+        </div>
+        <div class="slider-label"><span>VOLUME</span><span id="vol-val">25</span></div>
+        <input type="range" min="0" max="30" value="25" id="vol-slider"
+          oninput="document.getElementById('vol-val').textContent=this.value"
+          onchange="sendBLE('V:'+this.value.padStart(2,'0'))"/>
+        <button class="btn" style="margin-top:6px" onclick="sendBLE('M')"><i class="fa fa-volume-xmark"></i>&nbsp; MUTE TOGGLE</button>
+      </div>
+
+      <!-- Buzzer -->
+      <div class="card">
+        <div class="card-title"><i class="fa fa-bell"></i> BUZZER</div>
+        <select class="pattern-select" id="buzz-pattern">
+          <option value="B1">Single Beep</option>
+          <option value="B2">Double Beep</option>
+          <option value="B3">Triple Beep</option>
+          <option value="BA">Alarm Pattern</option>
+          <option value="BW">Warning Pattern</option>
+        </select>
+        <div class="ctrl-row">
+          <button class="btn" onclick="sendBLE('B')">TEST BUZZER</button>
+          <button class="btn" onclick="sendBLE(document.getElementById('buzz-pattern').value)">PLAY PATTERN</button>
+        </div>
+      </div>
+
+      <!-- OLED -->
+      <div class="card">
+        <div class="card-title"><i class="fa fa-display"></i> OLED DISPLAY</div>
+        <div style="font-size:11px;color:#555;margin-bottom:8px;letter-spacing:1px;">SELECT SCREEN</div>
+        <div class="screen-btns">
+          <button class="screen-btn" onclick="sendBLE('O:1');setActive(this)">😊</button>
+          <button class="screen-btn" onclick="sendBLE('O:2');setActive(this)">ℹ️</button>
+          <button class="screen-btn" onclick="sendBLE('O:3');setActive(this)">⚪</button>
+          <button class="screen-btn" onclick="sendBLE('O:4');setActive(this)">❤️</button>
+          <button class="screen-btn" onclick="sendBLE('O:5');setActive(this)">〰️</button>
+        </div>
+        <input class="custom-input" id="oled-text" placeholder="Custom text for OLED..." style="margin-top:10px"/>
+        <div class="ctrl-row">
+          <button class="btn" onclick="sendBLE('C:'+document.getElementById('oled-text').value)">SEND TO OLED</button>
+          <button class="btn btn-red" onclick="sendBLE('CLR')">CLEAR</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════ TAB 4 — SETTINGS ══════ -->
+    <div id="tab-settings" class="tab-panel">
+      <!-- System Status -->
+      <div class="card">
+        <div class="card-title"><i class="fa fa-server"></i> SYSTEM STATUS</div>
+        <div class="status-list-item">
+          <div class="dot dot-red" id="s-ble-dot"></div>
+          <span>BLE Connection</span>
+          <span id="s-ble-txt">Disconnected</span>
+        </div>
+        <div class="status-list-item">
+          <div class="dot dot-red" id="s-gps-dot"></div>
+          <span>GPS</span>
+          <span id="s-gps-txt">Inactive</span>
+        </div>
+        <div class="status-list-item">
+          <div class="dot dot-red" id="s-df-dot"></div>
+          <span>DFPlayer</span>
+          <span id="s-df-txt">Unknown</span>
+        </div>
+        <div class="status-list-item">
+          <div class="dot dot-green" id="s-oled-dot"></div>
+          <span>OLED Display</span>
+          <span id="s-oled-txt">Active</span>
+        </div>
+        <div class="status-list-item">
+          <div class="dot dot-green" id="s-touch-dot"></div>
+          <span>Touch Sensor</span>
+          <span id="s-touch-txt">Active</span>
+        </div>
+        <button class="btn" style="margin-top:10px" onclick="sendBLE('STATUS')">
+          <i class="fa fa-rotate"></i>&nbsp; REFRESH STATUS
+        </button>
+      </div>
+
+      <!-- GPS Settings -->
+      <div class="card">
+        <div class="card-title"><i class="fa fa-location-dot"></i> GPS SETTINGS</div>
+        <div class="coords-display" id="coords-display">LAT: -- &nbsp;&nbsp; LON: --</div>
+        <div class="status-list-item">
+          <span>Accuracy</span><span id="acc-txt">-- m</span>
+        </div>
+        <div class="status-list-item">
+          <span>Last Update</span><span id="update-txt">--</span>
+        </div>
+        <div class="status-list-item">
+          <span>Permission</span><span id="perm-txt">Unknown</span>
+        </div>
+        <button class="btn" style="margin-top:10px" onclick="requestGPS()">
+          <i class="fa fa-location-crosshairs"></i>&nbsp; REQUEST LOCATION
+        </button>
+      </div>
+
+      <!-- Nav Settings -->
+      <div class="card">
+        <div class="card-title"><i class="fa fa-sliders"></i> NAVIGATION SETTINGS</div>
+        <div class="toggle-row">
+          <span>Distance Unit: KM</span>
+          <div class="toggle" id="unit-toggle" onclick="toggleSetting('unit')"></div>
+        </div>
+        <div class="toggle-row">
+          <span>Voice Instructions</span>
+          <div class="toggle on" id="voice-toggle" onclick="toggleSetting('voice')"></div>
+        </div>
+        <div class="toggle-row">
+          <span>Auto Recalculate</span>
+          <div class="toggle on" id="recalc-toggle" onclick="toggleSetting('recalc')"></div>
+        </div>
+        <div class="toggle-row">
+          <span>Announce at</span>
+          <select class="pattern-select" id="announce-dist" style="width:auto;padding:4px 8px;margin:0;">
+            <option value="10">10m</option>
+            <option value="20">20m</option>
+            <option value="30" selected>30m</option>
+            <option value="50">50m</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- About -->
+      <div class="card">
+        <div class="card-title"><i class="fa fa-circle-info"></i> ABOUT JARVIS</div>
+        <div class="status-list-item"><span>App</span><span>JARVIS Navigation</span></div>
+        <div class="status-list-item"><span>Version</span><span>1.0.0</span></div>
+        <div class="status-list-item"><span>Built for</span><span>XIAO ESP32-S3</span></div>
+        <div class="status-list-item"><span>Routing</span><span>OSRM (Free)</span></div>
+        <div class="status-list-item"><span>Maps</span><span>MapTiler + Leaflet</span></div>
+      </div>
+    </div>
+
+  </div><!-- end #content -->
+
+  <!-- BOTTOM NAV -->
+  <nav id="bottom-nav">
+    <button class="nav-btn active" id="btn-home" onclick="switchTab('home')">
+      <i class="fa fa-house"></i><span>HOME</span>
+    </button>
+    <button class="nav-btn" id="btn-nav" onclick="switchTab('nav')">
+      <i class="fa fa-compass"></i><span>NAV</span>
+    </button>
+    <button class="nav-btn" id="btn-controls" onclick="switchTab('controls')">
+      <i class="fa fa-sliders"></i><span>CONTROL</span>
+    </button>
+    <button class="nav-btn" id="btn-settings" onclick="switchTab('settings')">
+      <i class="fa fa-gear"></i><span>SETTINGS</span>
+    </button>
+  </nav>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ═══════════════════════════════════════════════
+//  CONFIG
+// ═══════════════════════════════════════════════
+const MAPTILER_KEY   = 'KPIhFkVIapTNrEoU1k6L';
+const SERVICE_UUID   = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
+const CHAR_UUID      = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
+const OSRM_BASE      = 'https://router.project-osrm.org/route/v1/driving/';
+const NOMINATIM_BASE = 'https://nominatim.openstreetmap.org/search';
+
+// ═══════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════
+let bleDevice = null, bleChar = null;
+let isConnected = false, isPlaying = false, isNavigating = false;
+let currentPos = null, destPos = null, destName = '';
+let routeSteps = [], currentStepIdx = 0;
+let navInterval = null, watchId = null;
+let lastPos = null, lastPosTime = null;
+let settings = {unit:false, voice:true, recalc:true, announce:30};
+let notifCount = 0;
+let acTimeout = null;
+let map = null, userMarker = null, destMarker = null, routeLine = null;
+let mapInited = false;
+
+// ═══════════════════════════════════════════════
+//  TAB SWITCHING
+// ═══════════════════════════════════════════════
+function switchTab(name){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  document.getElementById('btn-'+name).classList.add('active');
+  if(name==='nav' && !mapInited) initMap();
+}
+
+// ═══════════════════════════════════════════════
+//  MAP
+// ═══════════════════════════════════════════════
+function initMap(){
+  mapInited = true;
+  map = L.map('map', {
+    zoomControl:false,
+    attributionControl:false,
+    tap:true
+  }).setView([20.5937, 78.9629], 5);
+
+  L.tileLayer(
+    `https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=${MAPTILER_KEY}`,
+    {maxZoom:19, tileSize:256}
+  ).addTo(map);
+
+  // Compass / recenter buttons
+  const recenterBtn = L.control({position:'bottomright'});
+  recenterBtn.onAdd = ()=>{
+    const d = L.DomUtil.create('button','leaflet-bar leaflet-control');
+    d.innerHTML='<i class="fa fa-crosshairs" style="color:#00BFFF;font-size:16px;padding:6px;display:block;background:#000;border:1px solid #00BFFF33;cursor:pointer;"></i>';
+    d.onclick=()=>{ if(currentPos) map.setView([currentPos.lat,currentPos.lon],16); };
+    return d;
+  };
+  recenterBtn.addTo(map);
+
+  startGPS();
+}
+
+function startGPS(){
+  if(!navigator.geolocation){
+    showNotif('err','fa-ban','No GPS','Geolocation not supported');return;
+  }
+  navigator.permissions && navigator.permissions.query({name:'geolocation'}).then(r=>{
+    document.getElementById('perm-txt').textContent = r.state==='granted'?'Granted':r.state==='denied'?'Denied':'Prompt';
+  });
+
+  watchId = navigator.geolocation.watchPosition(onGPS, onGPSErr, {
+    enableHighAccuracy:true, timeout:10000, maximumAge:1000
+  });
+}
+
+function onGPS(pos){
+  const lat = pos.coords.latitude;
+  const lon = pos.coords.longitude;
+  const acc = pos.coords.accuracy;
+  const now = Date.now();
+
+  // Speed calculation
+  let speed = pos.coords.speed;
+  if((speed===null||speed===undefined) && lastPos && lastPosTime){
+    const d = haversine(lastPos.lat, lastPos.lon, lat, lon);
+    const dt = (now - lastPosTime)/1000;
+    speed = dt>0 ? d/dt : 0;
+  }
+  lastPos = {lat,lon}; lastPosTime = now;
+  currentPos = {lat,lon,acc,speed:speed||0};
+
+  // Update UI
+  document.getElementById('speed-display').innerHTML =
+    `<i class="fa fa-gauge-high"></i> ${Math.round((speed||0)*3.6)} km/h`;
+  document.getElementById('accuracy-display').innerHTML =
+    `<i class="fa fa-crosshairs"></i> ${Math.round(acc)}m`;
+  document.getElementById('sat-icon').style.color = acc<15?'#00FF7F':acc<30?'#FF4500':'#FF0000';
+  document.getElementById('coords-display').textContent =
+    `LAT: ${lat.toFixed(6)}   LON: ${lon.toFixed(6)}`;
+  document.getElementById('acc-txt').textContent = `${Math.round(acc)}m`;
+  document.getElementById('update-txt').textContent = new Date().toLocaleTimeString();
+  document.getElementById('perm-txt').textContent = 'Granted';
+
+  // Dots
+  setDot('gps-dot','green');
+  setDot('s-gps-dot','green');
+  document.getElementById('s-gps-txt').textContent = `Active · ${Math.round(acc)}m`;
+
+  // Auto zoom
+  const zoom = (speed||0)*3.6 > 30 ? 17 : (speed||0)*3.6 > 5 ? 16 : 15;
+  if(map){
+    if(!userMarker){
+      userMarker = L.circleMarker([lat,lon],{
+        radius:8, color:'#00BFFF', fillColor:'#00BFFF',
+        fillOpacity:0.9, weight:2
+      }).addTo(map);
+    } else {
+      userMarker.setLatLng([lat,lon]);
+    }
+    if(isNavigating) map.setView([lat,lon], zoom, {animate:true,duration:0.5});
+  }
+
+  // Weak GPS
+  if(acc > 20) showNotif('warn','fa-signal','Weak GPS Signal','Move to open area',3000);
+
+  // Navigation update
+  if(isNavigating && routeSteps.length>0) updateNavStep(lat,lon);
+
+  // Recalculate check
+  if(isNavigating && settings.recalc && routeSteps.length>0){
+    const step = routeSteps[currentStepIdx];
+    const distToRoute = haversine(lat,lon,step.lat,step.lon);
+    if(distToRoute > 80){
+      recalculate();
+    }
+  }
+}
+
+function onGPSErr(err){
+  setDot('gps-dot','red');
+  if(err.code===1) showNotif('err','fa-ban','Location Denied','Allow location to use navigation');
+  else showNotif('warn','fa-location-slash','GPS Required','Please enable GPS for navigation');
+}
+
+function requestGPS(){
+  if(watchId) navigator.geolocation.clearWatch(watchId);
+  startGPS();
+}
+
+// ═══════════════════════════════════════════════
+//  AUTOCOMPLETE
+// ═══════════════════════════════════════════════
+function onDestInput(val){
+  clearTimeout(acTimeout);
+  const list = document.getElementById('autocomplete-list');
+  if(val.length < 2){list.style.display='none';return;}
+  acTimeout = setTimeout(async()=>{
+    try{
+      // Use multiple strategies to find places
+      // Strategy 1: search with country bias India
+      // Strategy 2: use viewbox around current location if available
+      let url = `${NOMINATIM_BASE}?q=${encodeURIComponent(val)}&format=json&limit=8&addressdetails=1&accept-language=en&countrycodes=in`;
+
+      // If we have current location add viewbox around it for local results
+      if(currentPos){
+        const delta = 1.0; // ~100km box
+        const minLon = currentPos.lon - delta;
+        const minLat = currentPos.lat - delta;
+        const maxLon = currentPos.lon + delta;
+        const maxLat = currentPos.lat + delta;
+        url += `&viewbox=${minLon},${minLat},${maxLon},${maxLat}&bounded=0`;
+      }
+
+      const r = await fetch(url, {
+        headers:{'Accept-Language':'en'}
+      });
+      const data = await r.json();
+      list.innerHTML='';
+
+      if(!data.length){
+        // Show no results message
+        const div = document.createElement('div');
+        div.className='ac-item';
+        div.style.color='#555';
+        div.textContent='No results found. Try more specific name.';
+        list.appendChild(div);
+        list.style.display='block';
+        return;
+      }
+
+      data.forEach(item=>{
+        const parts = item.display_name.split(',');
+        const name = parts[0].trim();
+        const addr = parts.slice(1,4).join(',').trim();
+        const div = document.createElement('div');
+        div.className='ac-item';
+        div.innerHTML=`<strong style="color:#fff">${name}</strong><small>${addr}</small>`;
+        div.onclick=()=>{
+          document.getElementById('dest-input').value = name;
+          destPos = {lat:parseFloat(item.lat), lon:parseFloat(item.lon)};
+          destName = name;
+          list.style.display='none';
+          document.getElementById('dest-input').blur();
+          onDestSelected();
+        };
+        list.appendChild(div);
+      });
+      list.style.display='block';
+    }catch(e){
+      console.error('Search error:',e);
+      list.style.display='none';
+      showNotif('err','fa-wifi','Search Error','Check internet connection',3000);
+    }
+  }, 300);
+}
+
+// Close autocomplete when clicking outside
+document.addEventListener('click', e=>{
+  if(!e.target.closest('#nav-search-bar')){
+    document.getElementById('autocomplete-list').style.display='none';
+  }
+});
+
+async function onDestSelected(){
+  if(!destPos) return;
+  if(map){
+    if(destMarker) map.removeLayer(destMarker);
+    destMarker = L.circleMarker([destPos.lat,destPos.lon],{
+      radius:10, color:'#FF4500', fillColor:'#FF4500',
+      fillOpacity:0.9, weight:2
+    }).addTo(map);
+    map.fitBounds([[currentPos?.lat||destPos.lat, currentPos?.lon||destPos.lon],[destPos.lat,destPos.lon]],
+      {padding:[40,40]});
+  }
+  document.getElementById('nav-start-btn').disabled = false;
+  // Fetch route preview
+  if(currentPos) await fetchRoute(false);
+}
+
+// ═══════════════════════════════════════════════
+//  ROUTING
+// ═══════════════════════════════════════════════
+async function fetchRoute(startNav=false){
+  if(!currentPos||!destPos) return;
+  try{
+    const url = `${OSRM_BASE}${currentPos.lon},${currentPos.lat};${destPos.lon},${destPos.lat}?steps=true&overview=full&geometries=geojson`;
+    const r = await fetch(url);
+    const data = await r.json();
+    if(!data.routes||!data.routes.length){
+      showNotif('err','fa-triangle-exclamation','Route Error','Could not find route');return;
+    }
+    const route = data.routes[0];
+    const coords = route.geometry.coordinates.map(c=>([c[1],c[0]]));
+
+    // Draw route
+    if(map){
+      if(routeLine) map.removeLayer(routeLine);
+      routeLine = L.polyline(coords,{
+        color:'#00FFFF', weight:4,
+        opacity:0.85
+      }).addTo(map);
+      if(!startNav) map.fitBounds(routeLine.getBounds(),{padding:[30,30]});
+    }
+
+    // Parse steps with coordinates
+    routeSteps = [];
+    let stepCoords = route.geometry.coordinates;
+    let coordIdx = 0;
+
+    route.legs[0].steps.forEach((step,i)=>{
+      const maneuver = step.maneuver;
+      const type = maneuver.type;
+      const modifier = maneuver.modifier||'';
+      const dist = step.distance; // meters
+      const dur = step.duration;  // seconds
+      const [lon,lat] = maneuver.location;
+
+      let arrow='↑', cmd='S', instruction='Go straight';
+      if(type==='turn'){
+        if(modifier.includes('left')){arrow='←';cmd='L';instruction='Turn left';}
+        else if(modifier.includes('right')){arrow='→';cmd='R';instruction='Turn right';}
+        else if(modifier.includes('uturn')){arrow='↓';cmd='S';instruction='Make U-turn';}
+      } else if(type==='roundabout'||type==='rotary'){
+        arrow='↺';cmd='S';instruction='Enter roundabout';
+      } else if(type==='arrive'){
+        arrow='★';cmd='A';instruction='You have arrived';
+      }
+
+      routeSteps.push({arrow,cmd,instruction,dist,dur,lat,lon});
+    });
+
+    // Total distance and ETA
+    const totalDist = route.legs[0].distance;
+    const totalDur  = route.legs[0].duration;
+    document.getElementById('total-dist').textContent = formatDist(totalDist);
+    document.getElementById('eta-display').textContent = 'ETA: '+formatDur(totalDur);
+
+    if(startNav){
+      currentStepIdx = 0;
+      showStep(0);
+    }
+  }catch(e){
+    showNotif('err','fa-wifi','Network Error','Could not fetch route');
+  }
+}
+
+function showStep(idx){
+  if(idx>=routeSteps.length) return;
+  const step = routeSteps[idx];
+  document.getElementById('nav-arrow').textContent = step.arrow;
+  document.getElementById('nav-instruction').textContent = step.instruction;
+  document.getElementById('nav-distance').textContent = formatDist(step.dist);
+  setDistColor(step.dist);
+  if(isConnected) sendBLE(step.cmd);
+}
+
+function updateNavStep(lat,lon){
+  if(currentStepIdx>=routeSteps.length) return;
+  const step = routeSteps[currentStepIdx];
+  const dist = haversine(lat,lon,step.lat,step.lon);
+  const announceAt = parseInt(document.getElementById('announce-dist').value);
+
+  document.getElementById('nav-distance').textContent = formatDist(dist);
+  setDistColor(dist);
+  document.getElementById('nav-instruction').textContent =
+    step.instruction + (dist>5?' in '+formatDist(dist):'');
+
+  // Send command when approaching turn
+  if(dist < announceAt && dist > (announceAt-5)){
+    if(isConnected) sendBLE(step.cmd);
+  }
+
+  // Advance step
+  if(dist < 15){
+    currentStepIdx++;
+    if(currentStepIdx>=routeSteps.length){
+      // Arrived
+      document.getElementById('nav-arrow').textContent='★';
+      document.getElementById('nav-instruction').textContent='You have arrived!';
+      document.getElementById('nav-distance').textContent='0m';
+      stopNavigation();
+      showNotif('ok','fa-flag-checkered','You Have Arrived!','You reached '+destName,0);
+      if(isConnected) sendBLE('A');
+    } else {
+      showStep(currentStepIdx);
+    }
+  }
+}
+
+async function recalculate(){
+  showNotif('info','fa-rotate','Recalculating','Finding new route...',3000);
+  if(isConnected) sendBLE('RC');
+  await fetchRoute(true);
+}
+
+// ═══════════════════════════════════════════════
+//  NAVIGATION CONTROL
+// ═══════════════════════════════════════════════
+async function startNavigation(){
+  if(!currentPos){
+    showNotif('warn','fa-location-slash','GPS Required','Waiting for GPS signal...');return;
+  }
+  if(!destPos){
+    showNotif('warn','fa-map-pin','No Destination','Enter a destination first');return;
+  }
+  isNavigating = true;
+  currentStepIdx = 0;
+  document.getElementById('nav-start-btn').innerHTML='<i class="fa fa-stop"></i>&nbsp; STOP NAVIGATION';
+  document.getElementById('nav-start-btn').classList.add('btn-red');
+  document.getElementById('nav-start-btn').onclick = stopNavigation;
+  showNotif('ok','fa-route','Navigation Started','Navigating to '+destName,3000);
+  await fetchRoute(true);
+}
+
+function stopNavigation(){
+  isNavigating = false;
+  currentStepIdx = 0;
+  document.getElementById('nav-arrow').textContent='↑';
+  document.getElementById('nav-distance').textContent='--';
+  document.getElementById('nav-instruction').textContent='Set a destination to begin';
+  document.getElementById('nav-start-btn').innerHTML='<i class="fa fa-route"></i>&nbsp; START NAVIGATION';
+  document.getElementById('nav-start-btn').classList.remove('btn-red');
+  document.getElementById('nav-start-btn').onclick = startNavigation;
+  if(isConnected) sendBLE('X');
+}
+
+// ═══════════════════════════════════════════════
+//  BLE
+// ═══════════════════════════════════════════════
+async function toggleBLE(){
+  if(isConnected){ disconnectBLE(); return; }
+  const btn = document.getElementById('connect-btn');
+  btn.textContent='SCANNING...';
+  btn.disabled=true;
+  setConnState('connecting');
+  try{
+    bleDevice = await navigator.bluetooth.requestDevice({
+      filters:[{name:'JARVIS'}],
+      optionalServices:[SERVICE_UUID]
+    });
+    bleDevice.addEventListener('gattserverdisconnected', onBLEDisconnect);
+    const server = await bleDevice.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    bleChar = await service.getCharacteristic(CHAR_UUID);
+    await bleChar.startNotifications();
+    bleChar.addEventListener('characteristicvaluechanged', onBLEData);
+    setConnState('connected');
+    showNotif('ok','fa-bluetooth','JARVIS Connected','Device ready',3000);
+    sendBLE('STATUS');
+  }catch(e){
+    setConnState('disconnected');
+    showNotif('err','fa-bluetooth','Connection Failed',e.message||'Could not connect',4000);
+  }
+  btn.disabled=false;
+}
+
+function disconnectBLE(){
+  if(bleDevice&&bleDevice.gatt.connected) bleDevice.gatt.disconnect();
+  setConnState('disconnected');
+}
+
+function onBLEDisconnect(){
+  setConnState('disconnected');
+  showNotif('err','fa-bluetooth','JARVIS Disconnected','Connection lost',0);
+  // Auto reconnect
+  setTimeout(()=>{
+    if(!isConnected && bleDevice){
+      bleDevice.gatt.connect().then(server=>{
+        return server.getPrimaryService(SERVICE_UUID);
+      }).then(service=>{
+        return service.getCharacteristic(CHAR_UUID);
+      }).then(char=>{
+        bleChar=char; setConnState('connected');
+        showNotif('ok','fa-bluetooth','Reconnected','JARVIS is back online',3000);
+      }).catch(()=>{});
+    }
+  },5000);
+}
+
+function onBLEData(event){
+  const decoder = new TextDecoder();
+  const val = decoder.decode(event.target.value);
+  console.log('[BLE RX]',val);
+  // Parse STATUS response
+  if(val.includes('DF:')){
+    const dfOk = val.includes('DF:1');
+    setDot('df-dot', dfOk?'green':'red');
+    setDot('s-df-dot', dfOk?'green':'red');
+    document.getElementById('s-df-txt').textContent = dfOk?'Ready':'Not Found';
+  }
+}
+
+async function sendBLE(cmd){
+  if(!bleChar||!isConnected) return;
+  try{
+    const enc = new TextEncoder();
+    await bleChar.writeValue(enc.encode(cmd+'\n'));
+    console.log('[BLE TX]',cmd);
+  }catch(e){
+    console.error('[BLE]',e);
+  }
+}
+
+function setConnState(state){
+  const circle = document.getElementById('conn-circle');
+  const j = document.getElementById('conn-j');
+  const statusTxt = document.getElementById('conn-status-text');
+  const btn = document.getElementById('connect-btn');
+  const devName = document.getElementById('conn-device-name');
+
+  circle.className='conn-circle';
+  j.className='conn-j';
+  statusTxt.className='';
+  document.getElementById('conn-status-text').className='';
+
+  if(state==='connected'){
+    isConnected=true;
+    circle.classList.add('connected');
+    j.classList.add('connected');
+    statusTxt.textContent='CONNECTED';
+    statusTxt.classList.add('connected');
+    devName.textContent='JARVIS · Active';
+    btn.innerHTML='<i class="fa fa-bluetooth"></i>&nbsp; DISCONNECT';
+    btn.classList.add('btn-red');
+    setDot('ble-dot','green');
+    setDot('s-ble-dot','green');
+    document.getElementById('s-ble-txt').textContent='Connected to JARVIS';
+    setDot('oled-dot','green');
+    setDot('s-oled-dot','green');
+  } else if(state==='connecting'){
+    isConnected=false;
+    circle.classList.add('connecting');
+    j.classList.add('connecting');
+    statusTxt.textContent='CONNECTING...';
+    devName.textContent='Please wait...';
+    setDot('ble-dot','orange');
+  } else {
+    isConnected=false;
+    statusTxt.textContent='DISCONNECTED';
+    devName.textContent='Searching for JARVIS...';
+    btn.innerHTML='<i class="fa fa-bluetooth"></i>&nbsp; INITIALIZE CONNECTION';
+    btn.classList.remove('btn-red');
+    setDot('ble-dot','red');
+    setDot('s-ble-dot','red');
+    document.getElementById('s-ble-txt').textContent='Disconnected';
+    setDot('oled-dot','red');
+  }
+}
+
+function togglePlay(){
+  isPlaying=!isPlaying;
+  const btn = document.getElementById('play-btn');
+  btn.innerHTML = isPlaying?'<i class="fa fa-pause"></i>':'<i class="fa fa-play"></i>';
+  sendBLE(isPlaying?'P':'T');
+}
+
+// ═══════════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════════
+function haversine(lat1,lon1,lat2,lon2){
+  const R=6371000;
+  const dLat=(lat2-lat1)*Math.PI/180;
+  const dLon=(lon2-lon1)*Math.PI/180;
+  const a=Math.sin(dLat/2)*Math.sin(dLat/2)+
+    Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*
+    Math.sin(dLon/2)*Math.sin(dLon/2);
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+function formatDist(m){
+  if(settings.unit && m>1000) return (m/1000).toFixed(1)+'km';
+  if(m>=1000) return (m/1000).toFixed(1)+'km';
+  return Math.round(m)+'m';
+}
+
+function formatDur(s){
+  const m=Math.round(s/60);
+  return m<60?m+' min':Math.floor(m/60)+'h '+m%60+'m';
+}
+
+function setDistColor(dist){
+  const el = document.getElementById('nav-distance');
+  if(dist<20){el.style.color='#FF4500';el.style.textShadow='0 0 10px #FF4500';}
+  else if(dist<50){el.style.color='#FF4500';el.style.textShadow='0 0 8px #FF4500';}
+  else{el.style.color='#00FF7F';el.style.textShadow='0 0 10px #00FF7F';}
+}
+
+function setDot(id,color){
+  const el = document.getElementById(id);
+  if(!el) return;
+  el.className='dot dot-'+color+(color==='red'?' dot-pulse':'');
+}
+
+function setActive(btn){
+  document.querySelectorAll('.screen-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function toggleSetting(key){
+  settings[key]=!settings[key];
+  document.getElementById(key+'-toggle').classList.toggle('on',settings[key]);
+}
+
+// ═══════════════════════════════════════════════
+//  NOTIFICATIONS
+// ═══════════════════════════════════════════════
+const shownNotifs = new Set();
+function showNotif(type,icon,title,msg,duration=5000){
+  const key=type+title;
+  if(shownNotifs.has(key) && duration>0) return;
+  if(duration>0) shownNotifs.add(key);
+
+  const container = document.getElementById('notif-container');
+  const el = document.createElement('div');
+  el.className=`notif notif-${type}`;
+  el.innerHTML=`
+    <i class="fa ${icon} notif-icon"></i>
+    <div class="notif-body">
+      <div class="notif-title">${title}</div>
+      <div class="notif-msg">${msg}</div>
+    </div>
+    <button class="notif-close" onclick="dismissNotif(this.parentElement)">✕</button>
+  `;
+  container.appendChild(el);
+  notifCount++;
+  const badge=document.getElementById('notif-badge');
+  badge.textContent=notifCount;badge.style.display='flex';
+
+  if(duration>0){
+    setTimeout(()=>dismissNotif(el),duration);
+    setTimeout(()=>shownNotifs.delete(key), duration+1000);
+  }
+}
+
+function dismissNotif(el){
+  if(!el||!el.parentElement) return;
+  el.classList.add('notif-out');
+  setTimeout(()=>{el.remove();notifCount=Math.max(0,notifCount-1);
+    const badge=document.getElementById('notif-badge');
+    if(notifCount===0) badge.style.display='none';
+    else badge.textContent=notifCount;
+  },400);
+}
+
+function toggleNotifPanel(){
+  document.getElementById('notif-container').style.display=
+    document.getElementById('notif-container').style.display==='none'?'flex':'none';
+}
+
+// ═══════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════
+window.addEventListener('load',()=>{
+  // Check BLE support
+  if(!navigator.bluetooth){
+    showNotif('err','fa-bluetooth','BLE Not Supported',
+      'Use Android Chrome browser',0);
+  }
+  // Check GPS on load
+  navigator.geolocation && navigator.geolocation.getCurrentPosition(
+    ()=>{}, err=>{
+      if(err.code===1)
+        showNotif('err','fa-ban','Location Denied','Allow location in browser settings',0);
+      else
+        showNotif('warn','fa-location-slash','GPS Required','Please turn on GPS',0);
+    }
+  );
+  // Prevent zoom on double tap
+  let lastTouch=0;
+  document.addEventListener('touchend',e=>{
+    const now=Date.now();
+    if(now-lastTouch<=300) e.preventDefault();
+    lastTouch=now;
+  },{passive:false});
+});
+</script>
+</body>
+</html>
